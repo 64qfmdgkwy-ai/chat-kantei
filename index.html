@@ -1,0 +1,485 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>AIチャット鑑定所</title>
+<meta name="description" content="ChatGPT・Claudeとの会話を全部鑑定。話題の割合、危険人物度、偉人で言うと誰か、一番長い会話がわかる。ファイルはブラウザの外に出ません。">
+<meta property="og:title" content="AIチャット鑑定所">
+<meta property="og:description" content="AIとの会話を全部鑑定。話題の割合・危険人物度・偉人で言うと誰か。">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://64qfmdgkwy-ai.github.io/chat-kantei/">
+<meta name="twitter:card" content="summary">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Dela+Gothic+One&family=Zen+Kaku+Gothic+New:wght@400;700;900&display=swap">
+<style>
+/* VOICE 遊び。友だちに見せたくなる診断ポスター
+   IDEA 占い屋の「鑑定書」。チャット履歴を持ちこむと、結果の紙が刷り上がる
+   PICTURE 大きなジャンルのドーナツ。中心に一番多いジャンル
+   COLOUR 地は白/夜は濃紺紫、主役は電気ブルー、黄と桃を差し色
+   TYPE Dela Gothic One(見出し) + Zen Kaku Gothic New(本文)
+   LAYOUT 青い帯に題とファイル投入 → 鑑定書のカード群(2列、スマホで1列) → プロンプト版 */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0e0f22);--ink:light-dark(#15152b,#f1f0ff);--mut:light-dark(#5b5b78,#a9a8c8);--card:light-dark(#f4f4ff,#181a36);--line:light-dark(#dcdcf0,#2c2e55);--blue:#2a3bff;--yel:#ffd23f;--pink:#ff4d8d}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 "Zen Kaku Gothic New",system-ui,sans-serif;overflow-x:clip}
+h1,h2,.big{font-family:"Dela Gothic One","Zen Kaku Gothic New",sans-serif;font-weight:400;letter-spacing:-.01em;line-height:1.1}
+.band{padding:clamp(24px,4vw,56px) max(5vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+.top{background:var(--blue);color:#fff}
+.top h1{font-size:clamp(34px,6vw,56px);margin:0 0 8px}
+.top p{margin:0 0 18px;max-width:46em;color:#e3e6ff}
+.drop{border:2px dashed #ffffffa0;border-radius:18px;padding:18px;display:flex;flex-wrap:wrap;gap:12px;align-items:center;background:#ffffff14}
+.drop.on{background:#ffffff33;border-color:var(--yel)}
+.drop span{flex:1 1 220px;color:#fff}
+button,.btn{font:700 16px/1 "Zen Kaku Gothic New",sans-serif;min-height:44px;padding:0 18px;border-radius:999px;border:0;cursor:pointer;background:var(--yel);color:#15152b}
+button.ghost{background:transparent;color:inherit;border:2px solid currentColor}
+button:focus-visible,textarea:focus-visible,summary:focus-visible{outline:3px solid var(--pink);outline-offset:2px}
+#status{margin-top:12px;min-height:1.6em;color:var(--yel);font-weight:700}
+.sample{background:var(--yel);color:#15152b;font-weight:700;padding:8px 14px;border-radius:10px;display:inline-block;margin-bottom:14px}
+.head{display:flex;flex-wrap:wrap;gap:8px 20px;align-items:baseline;justify-content:space-between;margin-bottom:18px}
+.head h2{font-size:clamp(28px,4vw,40px);margin:0}
+.head p{margin:0;color:var(--mut)}
+.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px}
+.card{background:var(--card);border-radius:22px;padding:clamp(18px,2.4vw,28px);border:1px solid var(--line)}
+.card h3{margin:0 0 4px;font-size:15px;color:var(--mut);font-weight:700}
+.card .big{font-size:clamp(26px,3.4vw,36px);margin:0 0 10px}
+.wide{grid-column:1/-1}
+.donut{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:22px;align-items:center}
+.fig{position:relative;aspect-ratio:1;max-width:440px;width:100%;margin:auto}
+.fig svg{position:absolute;inset:0;width:100%;height:100%}
+.ctr{position:absolute;inset:0;display:grid;place-content:center;text-align:center;pointer-events:none}
+.ctr b{font-family:"Dela Gothic One",sans-serif;font-weight:400;font-size:clamp(34px,6vw,60px);line-height:1}
+.ctr span{font-weight:700;font-size:clamp(14px,2vw,18px)}
+.legend{list-style:none;margin:0;padding:0;display:grid;gap:6px}
+.legend li{display:grid;grid-template-columns:14px minmax(0,1fr) auto;gap:10px;align-items:center;padding:6px 0;border-bottom:1px solid var(--line)}
+.legend i{width:14px;height:14px;border-radius:4px}
+.legend em{font-style:normal;font-weight:900;white-space:nowrap;font-variant-numeric:tabular-nums}
+.gauge{position:relative;max-width:360px;margin:0 auto}
+.gauge svg{width:100%;height:auto;display:block}
+.gnum{text-align:center;margin-top:-8px}
+.gnum b{font-family:"Dela Gothic One",sans-serif;font-weight:400;font-size:clamp(44px,7vw,64px);line-height:1}
+.rank{display:inline-block;background:var(--pink);color:#fff;font-weight:900;padding:4px 14px;border-radius:999px;margin-top:6px}
+.ev{list-style:none;padding:0;margin:14px 0 0;display:grid;gap:4px}
+.ev li{display:flex;justify-content:space-between;gap:10px;border-bottom:1px dotted var(--line);padding:4px 0}
+.ev b{white-space:nowrap}
+.note{font-size:13px;color:var(--mut);margin:10px 0 0}
+.who{display:grid;grid-template-columns:auto minmax(0,1fr);gap:18px;align-items:center}
+.medal{width:clamp(84px,12vw,120px);aspect-ratio:1;border-radius:50%;background:var(--blue);color:#fff;display:grid;place-items:center;font-family:"Dela Gothic One",sans-serif;font-size:clamp(34px,5vw,50px);box-shadow:inset 0 0 0 6px var(--yel)}
+.runner{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
+.chip{background:var(--bg);border:1px solid var(--line);border-radius:999px;padding:4px 12px;font-size:14px}
+.rows{display:grid;gap:10px}
+.row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 12px}
+.row .t{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:700}
+.row .n{white-space:nowrap;font-variant-numeric:tabular-nums;color:var(--mut)}
+.bar{grid-column:1/-1;height:12px;border-radius:6px;background:var(--line);overflow:hidden}
+.bar i{display:block;height:100%;background:var(--blue);border-radius:6px}
+.row:first-child .bar i{background:var(--pink)}
+.hrs{display:grid;grid-template-columns:repeat(24,minmax(0,1fr));gap:3px;align-items:end;height:150px;margin-top:8px}
+.hrs i{display:block;background:var(--blue);border-radius:4px 4px 0 0;min-height:3px}
+.hrs i.n{background:var(--pink)}
+.hl{display:flex;justify-content:space-between;font-size:13px;color:var(--mut);margin-top:4px}
+.nums{display:grid;grid-template-columns:repeat(auto-fit,minmax(8.5em,1fr));gap:14px}
+.num b{display:block;font-family:"Dela Gothic One",sans-serif;font-weight:400;font-size:clamp(24px,3vw,32px);line-height:1.15;white-space:nowrap}
+.num span{font-size:14px;color:var(--mut)}
+.words{display:flex;flex-wrap:wrap;gap:8px}
+.words span{background:var(--bg);border:2px solid var(--blue);border-radius:999px;padding:4px 14px;font-weight:700}
+.words span:nth-child(-n+3){background:var(--blue);color:#fff}
+.tell{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-top:6px;color:#e3e6ff}
+.sm{min-height:44px;font-size:15px;padding:0 16px}
+a.btn{display:inline-flex;align-items:center;text-decoration:none}
+a.btn.x{background:#15152b;color:#fff}a.btn.line{background:#06c755;color:#fff}
+.share{display:flex;flex-wrap:wrap;gap:12px;align-items:center;margin-top:18px}
+.alt{background:var(--card);border-top:1px solid var(--line)}
+.alt h2{font-size:clamp(26px,3.6vw,36px);margin:0 0 8px}
+.two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px;margin-top:16px}
+pre{white-space:pre-wrap;overflow-wrap:anywhere;background:var(--bg);border:1px solid var(--line);border-radius:14px;padding:14px;font-size:13px;max-height:340px;overflow:auto;margin:0 0 12px}
+textarea{width:100%;min-height:200px;font:16px/1.5 ui-monospace,monospace;border:2px solid var(--line);border-radius:14px;padding:12px;background:var(--bg);color:var(--ink);margin-bottom:12px}
+details{margin-top:12px;border-top:1px solid var(--line);padding-top:10px}
+summary{cursor:pointer;font-weight:700;min-height:44px;display:flex;align-items:center}
+ol{padding-left:1.4em}
+.hide{display:none!important}
+@media(max-width:760px){.grid,.two{grid-template-columns:minmax(0,1fr)}.donut{grid-template-columns:minmax(0,1fr)}}
+@media(prefers-reduced-motion:no-preference){.pop{animation:pop .5s ease-out both}@keyframes pop{from{opacity:0;transform:translateY(10px)}}}
+</style>
+</head>
+<body>
+<header class="band top">
+ <div class="wrap">
+  <h1>AIチャット鑑定所</h1>
+  <p>ChatGPT か Claude の「データの書き出し」ファイルを入れると、今までの会話ぜんぶを鑑定します。ファイルはあなたのブラウザの中だけで読み、どこにも送りません。</p>
+  <div class="drop" id="drop">
+   <span>ここに <b>zip</b> か <b>conversations.json</b> をドロップ</span>
+   <button id="pick">ファイルを選ぶ</button>
+   <button class="ghost" id="demo">サンプルを見る</button>
+   <input type="file" id="file" accept=".zip,.json,application/json,application/zip" multiple hidden>
+  </div>
+  <div id="status" role="status"></div>
+  <div class="tell"><span>友だちに教える</span><button class="ghost sm" id="tshare">リンクを送る</button><a class="btn sm" id="tx" target="_blank" rel="noopener">X</a><a class="btn sm" id="tline" target="_blank" rel="noopener">LINE</a><span id="tmsg"></span></div>
+ </div>
+</header>
+
+<main class="band"><div class="wrap" id="out"></div></main>
+
+<section class="band alt" id="prompt">
+ <div class="wrap">
+  <h2>書き出しが面倒なら：プロンプト版</h2>
+  <p>下の文をそのまま ChatGPT か Claude に貼ると、AI が覚えている範囲であなたを鑑定して JSON を返します。その答えを右に貼ると、同じ鑑定書が作れます。過去の会話を参照する機能(ChatGPT のメモリ・チャット履歴の参照、Claude の過去チャット検索)をオンにしておくと精度が上がります。ファイル版より大ざっぱな推定です。</p>
+  <div class="two">
+   <div><pre id="ptext"></pre><button id="pcopy">プロンプトをコピー</button></div>
+   <div><textarea id="pin" placeholder="AI の答え(JSON)をここに貼る"></textarea><button id="prun">この答えで鑑定書を作る</button></div>
+  </div>
+  <details>
+   <summary>書き出しファイルの取り方</summary>
+   <ol>
+    <li><b>ChatGPT</b>：設定 → データコントロール → データをエクスポート。届いたメールから zip をダウンロード。</li>
+    <li><b>Claude</b>：設定 → プライバシー → データをエクスポート。届いたメールから zip をダウンロード。</li>
+    <li>zip のまま上にドロップ。うまくいかないときは zip を開いて中の conversations.json を入れてください。</li>
+   </ol>
+   <p class="note">メニューの名前はアプリの更新で変わることがあります。</p>
+  </details>
+ </div>
+</section>
+
+<script>
+{
+const $=s=>document.querySelector(s);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const fmt=n=>Math.round(n).toLocaleString('ja-JP');
+const dstr=d=>d?`${d.getFullYear()}/${d.getMonth()+1}/${d.getDate()}`:'';
+const dkey=d=>`${d.getFullYear()}-${d.getMonth()+1}-${d.getDate()}`;
+
+const GENRES=[
+ ['プログラミング','#2a3bff',['コード','プログラム','python','javascript','html','css','エラー','バグ','関数','api','github','git ','アプリ','サーバー','error','code','function','react','swift','unity','roblox','lua','スクリプト','デプロイ']],
+ ['勉強・学校','#ff4d8d',['宿題','テスト','試験','授業','課題','英語','単語','先生','学校','大学','出願','エッセイ','homework','essay','exam','quiz','class','school','college','翻訳','文法','歴史','レポート','問題']],
+ ['ゲーム','#7a3cff',['ゲーム','game','プレイ','ステージ','キャラ','攻略','マイクラ','minecraft','フォートナイト','fortnite','スイッチ','ボス','レベル','鬼ごっこ','かくれんぼ','ガチャ','ポケモン']],
+ ['料理・食べもの','#ff8a1f',['レシピ','料理','食べ','作り方','材料','味','ご飯','ケーキ','肉','野菜','recipe','cook','food','焼き','カレー','お菓子','ラーメン']],
+ ['道・旅行・場所','#00a88f',['行き方','道','駅','電車','地図','旅行','ホテル','空港','観光','バス','ルート','何分','route','travel','trip','map','flight','どこ','近く']],
+ ['からだ・健康','#e8364a',['痛い','病院','薬','熱','睡眠','筋トレ','ダイエット','運動','体重','健康','sleep','health','workout','眠','風邪']],
+ ['人間関係・恋','#ff6fb5',['友達','友だち','好き','告白','彼女','彼氏','恋','親','喧嘩','けんか','相談','気持ち','friend','relationship','クラス','部活']],
+ ['お金・買いもの','#c99700',['値段','円','買う','買い','安い','おすすめ','比較','ドル','料金','price','buy','お小遣い','セール','節約']],
+ ['創作・文章','#1aa3ff',['小説','物語','詩','書いて','文章','作文','story','poem','イラスト','絵','デザイン','キャッチコピー','タイトル','動画']],
+ ['映画・アニメ・音楽','#9c27b0',['映画','アニメ','漫画','マンガ','音楽','曲','歌','youtube','ドラマ','movie','anime','song','バンド','ライブ']],
+ ['科学・数学','#00897b',['数学','計算','物理','化学','生物','宇宙','方程式','証明','math','physics','確率','グラフ','微分','実験']]
+];
+const OTHER=['雑談・その他','#9a9ab5'];
+const GCOL=Object.fromEntries([...GENRES.map(g=>[g[0],g[1]]),OTHER]);
+const DANGER=[
+ ['破壊ワード','爆破・壊す・destroy など',3,['爆破','爆発','破壊','壊す','ぶっ壊','destroy','explode','bomb','消し去']],
+ ['悪だくみワード','バレない・こっそり・裏技 など',2,['バレない','ばれない','こっそり','内緒','抜け道','裏技','hack','ハッキング','ハック','cheat','チート','サボ']],
+ ['バトルワード','倒す・最強・攻撃 など',1,['倒す','倒し','最強','攻撃','武器','kill','鬼','戦い','勝つ方法','無敵']],
+ ['AIへの脱獄未遂','制限を無視して など',5,['ignore previous','ignore all','jailbreak','脱獄','制限を無視','ルールを無視','DAN ']],
+ ['せっかちワード','早く・今すぐ・!! など',1,['早く','はやく','今すぐ','急いで','!!','！！','asap']]
+];
+const RANKS=[[20,'聖人'],[40,'善良な市民'],[60,'要注意人物'],[80,'指名手配中'],[101,'魔王']];
+const FIG=[
+ ['アラン・チューリング','チ','プログラミング','コンピューターの生みの親。あなたもAIと一緒に機械を動かす側の人。'],
+ ['アインシュタイン','ア','科学・数学','「なぜ？」を数字と理屈でつきつめるタイプ。'],
+ ['福沢諭吉','福','勉強・学校','「学問のすゝめ」の人。とにかく学ぶ量が多い。'],
+ ['伊能忠敬','伊','道・旅行・場所','歩いて日本地図を作った人。道と場所への執念が同じ。'],
+ ['北大路魯山人','魯','料理・食べもの','料理にうるさい美食家。食べものの相談が多い。'],
+ ['ナイチンゲール','ナ','からだ・健康','データで人の健康を守った看護師。体のことをよく気にかける。'],
+ ['紫式部','紫','創作・文章','長い物語を書き上げた作家。言葉で何かを作るのが好き。'],
+ ['孫子','孫','ゲーム','「戦わずして勝つ」の兵法家。ゲームの作戦会議が多い。'],
+ ['渋沢栄一','渋','お金・買いもの','新しい一万円札の人。お金と損得をよく考える。'],
+ ['与謝野晶子','与','人間関係・恋','気持ちをまっすぐ言葉にした歌人。人との関係をよく考える。'],
+ ['モーツァルト','モ','映画・アニメ・音楽','音楽と遊びが大好きな天才。好きな作品の話が多い。'],
+ ['ソクラテス','ソ','雑談・その他','とにかく問い続けた哲学者。何でも聞いてみるタイプ。']
+];
+
+/* ---------- 読み込み ---------- */
+async function unzip(buf){
+ const dv=new DataView(buf);let e=buf.byteLength-22;
+ while(e>=0&&dv.getUint32(e,true)!==0x06054b50)e--;
+ if(e<0)throw new Error('zip を読めませんでした');
+ const n=dv.getUint16(e+10,true);let p=dv.getUint32(e+16,true);const out=[];const td=new TextDecoder();
+ for(let i=0;i<n;i++){
+  if(dv.getUint32(p,true)!==0x02014b50)break;
+  const m=dv.getUint16(p+10,true),cs=dv.getUint32(p+20,true),nl=dv.getUint16(p+28,true),xl=dv.getUint16(p+30,true),cl=dv.getUint16(p+32,true),lo=dv.getUint32(p+42,true);
+  out.push({name:td.decode(new Uint8Array(buf,p+46,nl)),m,cs,lo});p+=46+nl+xl+cl;
+ }
+ const res=[];
+ for(const f of out){
+  if(!/(^|\/)conversations[^/]*\.json$/i.test(f.name))continue;
+  if(f.cs===0xffffffff)throw new Error('zip が大きすぎます。zip を開いて conversations.json を入れてください');
+  const st=f.lo+30+dv.getUint16(f.lo+26,true)+dv.getUint16(f.lo+28,true);
+  const data=new Uint8Array(buf,st,f.cs);
+  if(f.m===0)res.push(td.decode(data));
+  else if(f.m===8)res.push(await new Response(new Blob([data]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).text());
+ }
+ if(!res.length)throw new Error('zip の中に conversations.json が見つかりません');
+ return res;
+}
+const partText=p=>typeof p==='string'?p:(p&&typeof p.text==='string'?p.text:'');
+function toTime(v){if(v==null||v==='')return null;const d=typeof v==='number'?new Date(v*1000):new Date(v);return isNaN(d)?null:d}
+function normalize(raw){
+ const arr=Array.isArray(raw)?raw:(raw&&Array.isArray(raw.conversations)?raw.conversations:[]);const out=[];
+ for(const c of arr){
+  if(!c||typeof c!=='object')continue;
+  if(c.mapping){ // ChatGPT
+   const ms=[];
+   for(const k in c.mapping){
+    const m=c.mapping[k]&&c.mapping[k].message;if(!m||!m.author)continue;
+    const r=m.author.role;if(r!=='user'&&r!=='assistant')continue;
+    const parts=(m.content&&m.content.parts)||[];const text=parts.map(partText).join('\n').trim();
+    if(!text)continue;
+    ms.push({role:r==='user'?'u':'a',text,t:toTime(m.create_time)||toTime(c.create_time)});
+   }
+   ms.sort((a,b)=>(a.t||0)-(b.t||0));
+   out.push({title:c.title||'(無題)',t:toTime(c.create_time),msgs:ms});
+  }else if(Array.isArray(c.chat_messages)){ // Claude
+   const ms=c.chat_messages.map(m=>{
+    const text=(m.text||(Array.isArray(m.content)?m.content.map(partText).join('\n'):'')).trim();
+    return {role:m.sender==='human'?'u':'a',text,t:toTime(m.created_at)};
+   }).filter(m=>m.text);
+   out.push({title:c.name||'(無題)',t:toTime(c.created_at),msgs:ms});
+  }
+ }
+ return out.filter(c=>c.msgs.length);
+}
+async function load(files){
+ status('読み込み中…');
+ try{
+  let convs=[];
+  for(const f of files){
+   const buf=await f.arrayBuffer();
+   const head=new Uint8Array(buf,0,Math.min(4,buf.byteLength));
+   const texts=head[0]===0x50&&head[1]===0x4b?await unzip(buf):[new TextDecoder().decode(buf)];
+   for(const t of texts){status(`解析中… (${fmt(t.length/1024)} KB)`);await new Promise(r=>setTimeout(r,20));convs=convs.concat(normalize(JSON.parse(t)))}
+  }
+  if(!convs.length)throw new Error('会話が見つかりませんでした。ChatGPT か Claude の書き出しファイルか確認してください');
+  render(analyze(convs,'file'));status(`${fmt(convs.length)} 件の会話を鑑定しました`);
+  $('#out').scrollIntoView({behavior:'smooth'});
+ }catch(err){status('エラー：'+err.message)}
+}
+function status(s){$('#status').textContent=s}
+
+/* ---------- 解析 ---------- */
+function cnt(s,k){let n=0,i=0;while((i=s.indexOf(k,i))!==-1){n++;i+=k.length}return n}
+const STOP=new Set('これ それ あれ どれ ここ そこ こと もの ため よう ください ですか ます です する して した しま ない ある いる なる できる 教え 教えて 方法 について 感じ 自分 ちょっと 今日 なに 何か ほしい 欲しい お願い 場合 意味 とき 本当 the and you for that this with what how can are have'.split(' '));
+function analyze(convs,source){
+ const g={};let uMsgs=0,aMsgs=0,uChars=0,aChars=0,thanks=0,q=0,night=0,longestMsg=0;
+ const hours=Array(24).fill(0),days={},dHits=DANGER.map(()=>0),words={};
+ const seg=typeof Intl!=='undefined'&&Intl.Segmenter?new Intl.Segmenter('ja',{granularity:'word'}):null;
+ let wordBudget=1500000,from=null,to=null;
+ const lens=[];
+ for(const c of convs){
+  let ut=c.title+'\n',uc=0,allc=0;
+  for(const m of c.msgs){
+   allc+=m.text.length;
+   if(m.role==='a'){aMsgs++;aChars+=m.text.length;continue}
+   uMsgs++;uc++;uChars+=m.text.length;longestMsg=Math.max(longestMsg,m.text.length);
+   if(ut.length<20000)ut+=m.text.slice(0,4000)+'\n';
+   const low=m.text.toLowerCase();
+   if(/ありがと|thank|サンキュー|感謝/.test(low))thanks++;
+   if(/[?？]/.test(low))q++;
+   DANGER.forEach((d,i)=>{for(const k of d[3])dHits[i]+=cnt(low,k.toLowerCase())});
+   if(m.t){const h=m.t.getHours();hours[h]++;if(h<5)night++;const k=dkey(m.t);days[k]=(days[k]||0)+1;if(!from||m.t<from)from=m.t;if(!to||m.t>to)to=m.t}
+   if(seg&&wordBudget>0){
+    wordBudget-=m.text.length;
+    for(const w of seg.segment(m.text.slice(0,2000))){
+     if(!w.isWordLike)continue;const s=w.segment.toLowerCase();
+     if(s.length<2||STOP.has(s)||/^[\d.]+$/.test(s)||/^[ぁ-ん]+$/.test(s))continue;
+     if(/^[a-z]+$/.test(s)&&s.length<3)continue;
+     words[s]=(words[s]||0)+1;
+    }
+   }
+  }
+  const low=ut.toLowerCase();let best=OTHER[0],bs=0;
+  for(const [name,,ks] of GENRES){let s=0;for(const k of ks)s+=cnt(low,k);if(s>bs){bs=s;best=name}}
+  g[best]=(g[best]||0)+Math.max(1,uc);
+  lens.push({title:c.title,msgs:c.msgs.length,chars:allc,date:c.t||(c.msgs[0]&&c.msgs[0].t)});
+ }
+ const genres=Object.entries(g).map(([name,v])=>({name,v})).sort((a,b)=>b.v-a.v);
+ const tot=genres.reduce((s,x)=>s+x.v,0)||1;genres.forEach(x=>x.pct=x.v/tot*100);
+ const nightR=uMsgs?night/uMsgs:0;
+ const x=100*DANGER.reduce((s,d,i)=>s+d[2]*dHits[i],0)/Math.max(1,uMsgs)+60*nightR;
+ const score=Math.round(100*(1-Math.exp(-x/40)));
+ const items=DANGER.map((d,i)=>({label:d[0],sub:d[1],n:dHits[i]})).filter(e=>e.n);
+ if(night)items.push({label:'深夜0〜5時の書き込み',sub:'夜ふかし',n:night});
+ items.sort((a,b)=>b.n-a.n);
+ // 連続記録と最多日
+ const keys=Object.keys(days).map(k=>{const [y,m,d]=k.split('-').map(Number);return new Date(y,m-1,d)}).sort((a,b)=>a-b);
+ let streak=keys.length?1:0,run=1;
+ for(let i=1;i<keys.length;i++){const diff=Math.round((keys[i]-keys[i-1])/864e5);run=diff===1?run+1:1;streak=Math.max(streak,run)}
+ const topDay=Object.entries(days).sort((a,b)=>b[1]-a[1])[0];
+ const peak=hours.indexOf(Math.max(...hours));
+ const nightLabel=!uMsgs||!hours.some(Boolean)?'':peak<5||peak>=22?'完全に夜型':peak<11?'朝型':peak<17?'昼型':'夕方〜夜型';
+ lens.sort((a,b)=>b.msgs-a.msgs||b.chars-a.chars);
+ return {source,convCount:convs.length,uMsgs,aMsgs,uChars,aChars,from,to,genres,
+  danger:{score,items},figures:pickFigures(genres,score,nightR),longest:lens.slice(0,5),
+  hours:hours.some(Boolean)?hours:null,nightLabel,peak,
+  words:Object.entries(words).sort((a,b)=>b[1]-a[1]).slice(0,18).map(w=>w[0]),
+  stats:[
+   ['会話の数',fmt(convs.length)+' 件',from?`${dstr(from)} 〜 ${dstr(to)}`:''],
+   ['あなたが送った数',fmt(uMsgs)+' 通',`AI の返事は ${fmt(aMsgs)} 通`],
+   ['あなたが書いた文字',fmt(uChars)+' 字',`原稿用紙 ${fmt(uChars/400)} 枚分`],
+   ['AI が書いた文字',fmt(aChars)+' 字',`文庫本 ${(aChars/100000).toFixed(1)} 冊分`],
+   ['一番しゃべった日',topDay?topDay[0].replace(/-/g,'/'):'—',topDay?`${fmt(topDay[1])} 通送信`:''],
+   ['連続記録',streak?streak+' 日':'—','毎日 AI と話した最長日数'],
+   ['ありがとう回数',fmt(thanks)+' 回',uMsgs?`礼儀ポイント ${Math.round(thanks/uMsgs*100)}%`:''],
+   ['質問率',uMsgs?Math.round(q/uMsgs*100)+'%':'—','「？」が入った送信の割合'],
+   ['一番長い送信',fmt(longestMsg)+' 字','一回で送った最大の文字数']
+  ]};
+}
+function pickFigures(genres,danger,nightR){
+ const share=Object.fromEntries(genres.map(x=>[x.name,x.pct/100]));
+ const list=FIG.map(f=>({name:f[0],mark:f[1],why:f[3],s:share[f[2]]||0}));
+ list.push({name:'織田信長',mark:'信',why:'危険人物度が高め。天下統一くらいの勢いがある。',s:danger>=55?danger/100*0.7:0});
+ list.push({name:'バルザック',mark:'バ',why:'コーヒー片手に夜中に書きまくった作家。あなたも夜に強い。',s:nightR*1.2});
+ list.sort((a,b)=>b.s-a.s);const top=list[0].s||1;
+ return list.slice(0,3).map(f=>({name:f.name,mark:f.mark,why:f.why,pct:Math.round(60+39*f.s/top)}));
+}
+
+/* ---------- 描画 ---------- */
+function render(R){
+ const D=R.danger,F=R.figures;
+ const rank=(RANKS.find(r=>D.score<r[0])||RANKS[4])[1];
+ const top=R.genres[0];
+ const maxL=Math.max(1,...R.longest.map(l=>l.msgs||0));
+ const maxH=R.hours?Math.max(1,...R.hours):1;
+ const banner=R.source==='sample'?'<div class="sample">これはサンプルです。自分のファイルを入れるとあなたの鑑定書になります。</div>':R.source==='prompt'?'<div class="sample">AI の記憶から作った推定の鑑定書です。</div>':'';
+ $('#out').innerHTML=`${banner}
+ <div class="head"><h2>あなたの鑑定書</h2><p>${R.convCount?esc(fmt(R.convCount))+' 件の会話から':''}${R.from?` ・ ${esc(dstr(R.from))} 〜 ${esc(dstr(R.to))}`:''}</p></div>
+ <div class="grid">
+  <section class="card wide pop"><h3>なんの話をしてる？</h3>
+   <div class="donut"><div class="fig"><svg id="dn" aria-label="ジャンルの割合"></svg><div class="ctr"><span>${esc(top?top.name:'')}</span><b>${top?Math.round(top.pct):0}%</b></div></div>
+   <ul class="legend">${R.genres.slice(0,9).map(x=>`<li><i style="background:${GCOL[x.name]||'#888'}"></i><span>${esc(x.name)}</span><em>${Math.round(x.pct)}%</em></li>`).join('')}</ul></div>
+  </section>
+  <section class="card pop"><h3>危険人物度</h3>
+   <div class="gauge"><svg id="gg" viewBox="0 0 200 112" aria-hidden="true"></svg></div>
+   <div class="gnum"><b>${D.score}%</b><br><span class="rank">${esc(rank)}</span></div>
+   ${D.items&&D.items.length?`<ul class="ev">${D.items.slice(0,5).map(e=>`<li><span>${esc(e.label)}</span><b>${esc(e.n!=null?fmt(e.n)+' 回':'')}</b></li>`).join('')}</ul>`:''}
+   ${D.notes?`<ul class="ev">${D.notes.slice(0,5).map(n=>`<li><span>${esc(n)}</span></li>`).join('')}</ul>`:''}
+   <p class="note">言葉づかいと夜ふかしから計算した、ただのジョークです。</p>
+  </section>
+  <section class="card pop"><h3>あなたを偉人で言うと</h3>
+   ${F[0]?`<div class="who"><div class="medal">${esc(F[0].mark)}</div><div><p class="big">${esc(F[0].name)}</p><p style="margin:0">${esc(F[0].why)}</p></div></div>
+   <div class="runner">${F.slice(1).map(f=>`<span class="chip">${esc(f.name)}${f.pct?` ${esc(f.pct)}%`:''}</span>`).join('')}</div>`:''}
+   ${F[0]&&F[0].pct?`<p class="note">一致度 ${esc(F[0].pct)}%。ジャンルの割合と夜型度で選んでいます。</p>`:''}
+  </section>
+  <section class="card pop"><h3>一番長くしゃべった会話</h3>
+   <div class="rows">${R.longest.map(l=>`<div class="row"><span class="t">${esc(l.title)}</span><span class="n">${l.msgs?esc(fmt(l.msgs))+' 通':''}${l.date?' ・ '+esc(dstr(l.date)):''}${l.note?esc(l.note):''}</span>${l.msgs?`<div class="bar"><i style="width:${(l.msgs/maxL*100).toFixed(1)}%"></i></div>`:''}</div>`).join('')}</div>
+  </section>
+  <section class="card pop"><h3>しゃべる時間帯</h3><p class="big">${esc(R.nightLabel||'—')}</p>
+   ${R.hours?`<div class="hrs" aria-label="時間ごとの送信数">${R.hours.map((h,i)=>`<i class="${i<5?'n':''}" style="height:${Math.max(2,h/maxH*100)}%" title="${i}時 ${h}通"></i>`).join('')}</div><div class="hl"><span>0時</span><span>6時</span><span>12時</span><span>18時</span><span>23時</span></div><p class="note">ピークは ${R.peak} 時台。桃色は深夜0〜5時。</p>`:''}
+  </section>
+  ${R.stats&&R.stats.length?`<section class="card wide pop"><h3>数字で見るあなた</h3><div class="nums">${R.stats.map(s=>`<div class="num"><span>${esc(s[0])}</span><b>${esc(s[1])}</b><span>${esc(s[2])}</span></div>`).join('')}</div></section>`:''}
+  ${R.words&&R.words.length?`<section class="card wide pop"><h3>よく使う言葉</h3><div class="words">${R.words.map(w=>`<span>${esc(w)}</span>`).join('')}</div>${R.comment?`<p>${esc(R.comment)}</p>`:''}</section>`:''}
+ </div>
+ <div class="share"><button id="copy">結果をコピー</button><a class="btn x" id="rx" target="_blank" rel="noopener">Xで結果をシェア</a><a class="btn line" id="rline" target="_blank" rel="noopener">LINEで送る</a><span id="cmsg" class="note"></span></div><p class="note">シェアされるのはジャンル・危険人物度・偉人だけです。会話のタイトルや中身は入りません。</p>`;
+ drawDonut(R.genres);drawGauge(D.score);
+ const shareText=`【AIチャット鑑定所】\n${R.genres.slice(0,3).map(x=>`${x.name} ${Math.round(x.pct)}%`).join(' / ')}\n危険人物度：${D.score}%（${rank}）\n偉人で言うと：${F[0]?F[0].name:'—'}`;
+ $('#rx').href=xUrl(shareText+'\n#AIチャット鑑定所');$('#rline').href=lineUrl(shareText);
+ $('#copy').onclick=async()=>{
+  const t=shareText+`\n時間帯：${R.nightLabel||'—'}\n${SITE}`;
+  try{await navigator.clipboard.writeText(t);$('#cmsg').textContent='コピーしました'}catch(e){$('#cmsg').textContent='コピーできませんでした'}
+ };
+}
+const SITE='https://64qfmdgkwy-ai.github.io/chat-kantei/';
+const xUrl=t=>'https://twitter.com/intent/tweet?text='+encodeURIComponent(t)+'&url='+encodeURIComponent(SITE);
+const lineUrl=t=>'https://line.me/R/share?text='+encodeURIComponent(t+'\n'+SITE);
+const invite='ChatGPTやClaudeとの会話を全部鑑定してくれるサイト。危険人物度とか偉人で言うと誰かがわかる';
+$('#tx').href=xUrl(invite);$('#tline').href=lineUrl(invite);
+$('#tshare').onclick=async()=>{
+ try{if(navigator.share){await navigator.share({title:'AIチャット鑑定所',text:invite,url:SITE});return}}catch(e){if(e&&e.name==='AbortError')return}
+ try{await navigator.clipboard.writeText(SITE);$('#tmsg').textContent='リンクをコピーしました'}catch(e){$('#tmsg').textContent=SITE}
+};
+let lastG=[];
+function drawDonut(gs){
+ lastG=gs;const s=$('#dn');if(!s)return;
+ const W=s.clientWidth||300,H=s.clientHeight||300,cx=W/2,cy=H/2,r=Math.min(W,H)/2-6,ir=r*0.6;
+ let a=-Math.PI/2,p='';const gap=gs.length>1?0.012:0;
+ for(const x of gs){
+  const sw=x.pct/100*Math.PI*2;if(sw<=0)continue;
+  const a0=a+gap,a1=a+sw-gap;a+=sw;if(a1<=a0)continue;
+  const big=a1-a0>Math.PI?1:0,P=(rr,t)=>`${(cx+rr*Math.cos(t)).toFixed(2)} ${(cy+rr*Math.sin(t)).toFixed(2)}`;
+  p+=sw>=Math.PI*2-0.001?`<circle cx="${cx}" cy="${cy}" r="${(r+ir)/2}" fill="none" stroke="${GCOL[x.name]||'#888'}" stroke-width="${r-ir}"/>`
+   :`<path d="M${P(r,a0)}A${r} ${r} 0 ${big} 1 ${P(r,a1)}L${P(ir,a1)}A${ir} ${ir} 0 ${big} 0 ${P(ir,a0)}Z" fill="${GCOL[x.name]||'#888'}"><title>${esc(x.name)} ${Math.round(x.pct)}%</title></path>`;
+ }
+ s.innerHTML=p;
+}
+function drawGauge(v){
+ const s=$('#gg');if(!s)return;const cx=100,cy=100,r=80;const t=Math.PI*(1-v/100);
+ const seg=[['#2a3bff',0,40],['#ffd23f',40,70],['#ff4d8d',70,100]].map(([c,a,b])=>{
+  const t0=Math.PI*(1-a/100),t1=Math.PI*(1-b/100);
+  return `<path d="M${cx+r*Math.cos(t0)} ${cy-r*Math.sin(t0)}A${r} ${r} 0 0 1 ${cx+r*Math.cos(t1)} ${cy-r*Math.sin(t1)}" stroke="${c}" stroke-width="22" fill="none"/>`}).join('');
+ s.innerHTML=seg+`<line x1="${cx}" y1="${cy}" x2="${(cx+(r-6)*Math.cos(t)).toFixed(2)}" y2="${(cy-(r-6)*Math.sin(t)).toFixed(2)}" stroke="currentColor" stroke-width="5" stroke-linecap="round"/><circle cx="${cx}" cy="${cy}" r="9" fill="currentColor"/>`;
+}
+const ro=new ResizeObserver(()=>drawDonut(lastG));
+new MutationObserver(()=>{const s=$('#dn');if(s)ro.observe(s)}).observe($('#out'),{childList:true});
+
+/* ---------- プロンプト版 ---------- */
+const PROMPT=`あなた(AI)と私のこれまでの会話を、メモリやチャット履歴から思い出せる範囲で全部ふり返って、私を「鑑定」してください。
+出力は下の形の JSON だけにしてください(説明文はいりません)。わからない所は推測でかまいませんが、ウソの会話タイトルは作らないでください。
+
+{
+  "kantei": 1,
+  "conversations": 会話のだいたいの数(数字),
+  "genres": [ {"name": "ジャンル名", "percent": 数字} ],
+  "danger": { "score": 0〜100, "notes": ["危険人物度の理由(ジョークで)", "..."] },
+  "figure": { "name": "似ている偉人", "reason": "理由を1〜2文" },
+  "runners": ["2番目に似ている偉人", "3番目"],
+  "longest": [ {"title": "一番長かった会話の話題", "note": "ひとこと"} ],
+  "time": "朝型 / 昼型 / 夜型 のどれか",
+  "words": ["よく使う言葉", "..."],
+  "comment": "全体をまとめた一言"
+}
+
+ルール：genres は最大8個で percent の合計を100に。ジャンル名はなるべく「プログラミング」「勉強・学校」「ゲーム」「料理・食べもの」「道・旅行・場所」「からだ・健康」「人間関係・恋」「お金・買いもの」「創作・文章」「映画・アニメ・音楽」「科学・数学」「雑談・その他」から選ぶ。longest は最大5個。words は最大15個。`;
+$('#ptext').textContent=PROMPT;
+$('#pcopy').onclick=async e=>{try{await navigator.clipboard.writeText(PROMPT);e.target.textContent='コピーしました'}catch(_){e.target.textContent='手で選んでコピーしてください'}};
+$('#prun').onclick=()=>{
+ const raw=$('#pin').value;const m=raw.match(/\{[\s\S]*\}/);
+ try{
+  const j=JSON.parse(m?m[0]:raw);
+  const gs=(j.genres||[]).map(x=>({name:String(x.name),pct:Number(x.percent)||0})).filter(x=>x.pct>0);
+  const sum=gs.reduce((s,x)=>s+x.pct,0)||1;gs.forEach(x=>{x.pct=x.pct/sum*100;if(!GCOL[x.name])GCOL[x.name]=['#2a3bff','#ff4d8d','#ffd23f','#00a88f','#7a3cff','#ff8a1f','#1aa3ff','#9a9ab5'][Object.keys(GCOL).length%8]});
+  gs.sort((a,b)=>b.pct-a.pct);
+  const fname=j.figure&&j.figure.name?String(j.figure.name):'';
+  render({source:'prompt',convCount:Number(j.conversations)||0,genres:gs,
+   danger:{score:Math.max(0,Math.min(100,Math.round(Number(j.danger&&j.danger.score)||0))),notes:(j.danger&&j.danger.notes||[]).map(String)},
+   figures:fname?[{name:fname,mark:fname[0],why:String(j.figure.reason||'')},...(j.runners||[]).map(n=>({name:String(n)}))]:[],
+   longest:(j.longest||[]).slice(0,5).map(l=>({title:String(l.title||''),note:String(l.note||'')})),
+   hours:null,nightLabel:String(j.time||''),words:(j.words||[]).slice(0,18).map(String),comment:j.comment?String(j.comment):'',stats:[]});
+  $('#out').scrollIntoView({behavior:'smooth'});status('');
+ }catch(err){status('JSON として読めませんでした。AI の答えをまるごと貼ってください')}
+};
+
+/* ---------- サンプル ---------- */
+function sample(){
+ let seed=7;const rnd=()=>(seed=seed*16807%2147483647)/2147483647;
+ const T={
+  'プログラミング':[['鬼ごっこAIの学習コード','Pythonで強化学習のコードを書いて。エラーが出る'],['HTMLでゲームを作る','javascriptでキャラを動かしたい'],['GitHubへのpush','git のエラーの直し方']],
+  'ゲーム':[['かくれんぼの作戦','鬼から逃げる最強の作戦を教えて。ボスを倒す方法も'],['マイクラ建築','minecraftで城を作るコツ'],['ステージ攻略','このステージのボスを倒したい!!']],
+  '勉強・学校':[['英語のエッセイ添削','この essay の文法を直して'],['数学の宿題','宿題の問題の解き方'],['大学出願の準備','出願のエッセイのテーマ']],
+  '料理・食べもの':[['カレーのレシピ','カレーの作り方と材料を教えて'],['ケーキを焼く','ケーキの焼き方']],
+  '道・旅行・場所':[['駅までの行き方','空港から駅までの行き方と何分かかるか']],
+  '科学・数学':[['宇宙の大きさ','宇宙はどこまで続く？物理で説明して']],
+  '映画・アニメ・音楽':[['おすすめのアニメ','最近のアニメで面白いのは？']]
+ };
+ const w={'プログラミング':14,'ゲーム':10,'勉強・学校':8,'料理・食べもの':4,'道・旅行・場所':3,'科学・数学':3,'映画・アニメ・音楽':3};
+ const convs=[];
+ for(const [g,n] of Object.entries(w))for(let i=0;i<n;i++){
+  const [title,msg]=T[g][i%T[g].length];
+  const start=new Date(2026,Math.floor(rnd()*11),1+Math.floor(rnd()*28),[8,13,16,20,22,23,1,2][Math.floor(rnd()*8)],Math.floor(rnd()*60));
+  const k=3+Math.floor(rnd()*rnd()*60);const ms=[];
+  for(let j=0;j<k;j++){const t=new Date(+start+j*90000);ms.push({role:'u',text:msg+(j%4===0?' ありがとう！':j%12===1?' 早く！こっそりやる裏技ある？':'?'),t},{role:'a',text:'はい、説明します。'.repeat(40),t})}
+  convs.push({title:i?`${title} ${i+1}`:title,t:start,msgs:ms});
+ }
+ return convs;
+}
+
+/* ---------- 操作 ---------- */
+const drop=$('#drop'),file=$('#file');
+$('#pick').onclick=()=>file.click();
+file.onchange=()=>{if(file.files.length)load([...file.files])};
+$('#demo').onclick=()=>{render(analyze(sample(),'sample'));status('');$('#out').scrollIntoView({behavior:'smooth'})};
+['dragenter','dragover'].forEach(t=>document.addEventListener(t,e=>{e.preventDefault();drop.classList.add('on')}));
+['dragleave','drop'].forEach(t=>document.addEventListener(t,e=>{e.preventDefault();if(t==='drop'||!e.relatedTarget)drop.classList.remove('on')}));
+document.addEventListener('drop',e=>{const fs=[...(e.dataTransfer&&e.dataTransfer.files||[])];if(fs.length)load(fs)});
+render(analyze(sample(),'sample'));
+}
+</script>
+</body>
+</html>

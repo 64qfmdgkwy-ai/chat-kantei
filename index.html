@@ -112,7 +112,7 @@ ol{padding-left:1.4em}
    <span>ここに <b>zip</b> か <b>conversations.json</b> をドロップ</span>
    <button id="pick">ファイルを選ぶ</button>
    <button class="ghost" id="demo">サンプルを見る</button>
-   <input type="file" id="file" accept=".zip,.json,application/json,application/zip" multiple hidden>
+   <input type="file" id="file" accept=".zip,.json,.md,application/json,application/zip" multiple hidden>
   </div>
   <div id="status" role="status"></div>
   <div class="tell"><span>友だちに教える</span><button class="ghost sm" id="tshare">リンクを送る</button><a class="btn sm" id="tx" target="_blank" rel="noopener">X</a><a class="btn sm" id="tline" target="_blank" rel="noopener">LINE</a><span id="tmsg"></span></div>
@@ -160,6 +160,7 @@ const GENRES=[
  ['お金・買いもの','#c99700',['値段','円','買う','買い','安い','おすすめ','比較','ドル','料金','price','buy','お小遣い','セール','節約']],
  ['創作・文章','#1aa3ff',['小説','物語','詩','書いて','文章','作文','story','poem','イラスト','絵','デザイン','キャッチコピー','タイトル','動画']],
  ['映画・アニメ・音楽','#9c27b0',['映画','アニメ','漫画','マンガ','音楽','曲','歌','youtube','ドラマ','movie','anime','song','バンド','ライブ']],
+ ['ものづくり・3D','#ff6a3d',['3d','blender','meshy','プリンター','printer','print','モデリング','modeling','工作','レーザー','cad','フィラメント','filament','stl','ロボット','robot']],
  ['科学・数学','#00897b',['数学','計算','物理','化学','生物','宇宙','方程式','証明','math','physics','確率','グラフ','微分','実験']]
 ];
 const OTHER=['雑談・その他','#9a9ab5'];
@@ -184,6 +185,7 @@ const FIG=[
  ['渋沢栄一','渋','お金・買いもの','新しい一万円札の人。お金と損得をよく考える。'],
  ['与謝野晶子','与','人間関係・恋','気持ちをまっすぐ言葉にした歌人。人との関係をよく考える。'],
  ['モーツァルト','モ','映画・アニメ・音楽','音楽と遊びが大好きな天才。好きな作品の話が多い。'],
+ ['レオナルド・ダ・ヴィンチ','ダ','ものづくり・3D','絵も機械も作った万能の人。頭の中のものを形にするタイプ。'],
  ['ソクラテス','ソ','雑談・その他','とにかく問い続けた哲学者。何でも聞いてみるタイプ。']
 ];
 
@@ -200,14 +202,15 @@ async function unzip(buf){
  }
  const res=[];
  for(const f of out){
-  if(!/(^|\/)conversations[^/]*\.json$/i.test(f.name))continue;
+  const isConv=/(^|\/)conversations[^/]*\.json$/i.test(f.name),isMd=/\.md$/i.test(f.name)&&!/(^|\/)(__MACOSX|\.)/.test(f.name);
+  if(!isConv&&!isMd)continue;
   if(f.cs===0xffffffff)throw new Error('zip が大きすぎます。zip を開いて conversations.json を入れてください');
   const st=f.lo+30+dv.getUint16(f.lo+26,true)+dv.getUint16(f.lo+28,true);
   const data=new Uint8Array(buf,st,f.cs);
-  if(f.m===0)res.push(td.decode(data));
-  else if(f.m===8)res.push(await new Response(new Blob([data]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).text());
+  const text=f.m===0?td.decode(data):f.m===8?await new Response(new Blob([data]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).text():null;
+  if(text!=null)res.push({name:f.name,text});
  }
- if(!res.length)throw new Error('zip の中に conversations.json が見つかりません');
+ if(!res.length)throw new Error('zip の中に conversations.json もメモリの .md ファイルも見つかりません');
  return res;
 }
 const partText=p=>typeof p==='string'?p:(p&&typeof p.text==='string'?p.text:'');
@@ -240,17 +243,37 @@ function normalize(raw){
 async function load(files){
  status('読み込み中…');
  try{
-  let convs=[];
+  let convs=[];const mds=[];
   for(const f of files){
    const buf=await f.arrayBuffer();
    const head=new Uint8Array(buf,0,Math.min(4,buf.byteLength));
-   const texts=head[0]===0x50&&head[1]===0x4b?await unzip(buf):[new TextDecoder().decode(buf)];
-   for(const t of texts){status(`解析中… (${fmt(t.length/1024)} KB)`);await new Promise(r=>setTimeout(r,20));convs=convs.concat(normalize(JSON.parse(t)))}
+   const ents=head[0]===0x50&&head[1]===0x4b?await unzip(buf):[{name:f.name,text:new TextDecoder().decode(buf)}];
+   for(const e of ents){
+    if(/\.md$/i.test(e.name)){mds.push(e);continue}
+    status(`解析中… (${fmt(e.text.length/1024)} KB)`);await new Promise(r=>setTimeout(r,20));convs=convs.concat(normalize(JSON.parse(e.text)));
+   }
   }
-  if(!convs.length)throw new Error('会話が見つかりませんでした。ChatGPT か Claude の書き出しファイルか確認してください');
-  render(analyze(convs,'file'));status(`${fmt(convs.length)} 件の会話を鑑定しました`);
+  if(convs.length){render(analyze(convs,'file'));status(`${fmt(convs.length)} 件の会話を鑑定しました`)}
+  else{
+   const mem=memToConvs(mds);
+   if(!mem.length)throw new Error('会話が見つかりませんでした。ChatGPT か Claude の書き出しファイルか確認してください');
+   render(analyze(mem,'memory'));status(`Claude のメモリから ${fmt(mem.length)} 個の話題を鑑定しました`);
+  }
   $('#out').scrollIntoView({behavior:'smooth'});
  }catch(err){status('エラー：'+err.message)}
+}
+function memToConvs(mds){
+ const out=[];
+ for(const e of mds){
+  const base=e.name.split('/').pop().replace(/\.md$/i,'');
+  if(/(^|\/)people\//i.test(e.name)||/^(profile|preferences|readme|index)$/i.test(base))continue;
+  let body=e.text,title=base.replace(/[-_]+/g,' ');
+  const fm=body.match(/^---\s*\n([\s\S]*?)\n---\s*\n?/);
+  if(fm){body=body.slice(fm[0].length);const d=fm[1].match(/description:\s*"?([^"\n]+)/);if(d)title=d[1].split(/\s+[—-]\s+/)[0].trim()}
+  body=body.trim();if(!body)continue;
+  out.push({title,t:null,msgs:[{role:'u',text:body,t:null}]});
+ }
+ return out;
 }
 function status(s){$('#status').textContent=s}
 
@@ -287,13 +310,13 @@ function analyze(convs,source){
   }
   const low=ut.toLowerCase();let best=OTHER[0],bs=0;
   for(const [name,,ks] of GENRES){let s=0;for(const k of ks)s+=cnt(low,k);if(s>bs){bs=s;best=name}}
-  g[best]=(g[best]||0)+Math.max(1,uc);
+  g[best]=(g[best]||0)+(source==='memory'?Math.max(1,allc/200):Math.max(1,uc));
   lens.push({title:c.title,msgs:c.msgs.length,chars:allc,date:c.t||(c.msgs[0]&&c.msgs[0].t)});
  }
  const genres=Object.entries(g).map(([name,v])=>({name,v})).sort((a,b)=>b.v-a.v);
  const tot=genres.reduce((s,x)=>s+x.v,0)||1;genres.forEach(x=>x.pct=x.v/tot*100);
  const nightR=uMsgs?night/uMsgs:0;
- const x=100*DANGER.reduce((s,d,i)=>s+d[2]*dHits[i],0)/Math.max(1,uMsgs)+60*nightR;
+ const x=100*DANGER.reduce((s,d,i)=>s+d[2]*dHits[i],0)/Math.max(1,source==='memory'?uChars/150:uMsgs)+60*nightR;
  const score=Math.round(100*(1-Math.exp(-x/40)));
  const items=DANGER.map((d,i)=>({label:d[0],sub:d[1],n:dHits[i]})).filter(e=>e.n);
  if(night)items.push({label:'深夜0〜5時の書き込み',sub:'夜ふかし',n:night});
@@ -305,12 +328,18 @@ function analyze(convs,source){
  const topDay=Object.entries(days).sort((a,b)=>b[1]-a[1])[0];
  const peak=hours.indexOf(Math.max(...hours));
  const nightLabel=!uMsgs||!hours.some(Boolean)?'':peak<5||peak>=22?'完全に夜型':peak<11?'朝型':peak<17?'昼型':'夕方〜夜型';
- lens.sort((a,b)=>b.msgs-a.msgs||b.chars-a.chars);
+ lens.sort(source==='memory'?(a,b)=>b.chars-a.chars:(a,b)=>b.msgs-a.msgs||b.chars-a.chars);
+ if(source==='memory')lens.forEach(l=>{l.val=l.chars;l.note=fmt(l.chars)+' 字';l.msgs=0;l.date=null});
  return {source,convCount:convs.length,uMsgs,aMsgs,uChars,aChars,from,to,genres,
   danger:{score,items},figures:pickFigures(genres,score,nightR),longest:lens.slice(0,5),
   hours:hours.some(Boolean)?hours:null,nightLabel,peak,
   words:Object.entries(words).sort((a,b)=>b[1]-a[1]).slice(0,18).map(w=>w[0]),
-  stats:[
+  stats:source==='memory'?[
+   ['覚えられている話題',fmt(convs.length)+' 個','Claude のメモリにあるまとめの数'],
+   ['メモリの文字数',fmt(uChars)+' 字',`原稿用紙 ${fmt(uChars/400)} 枚分`],
+   ['一番くわしい話題',lens[0]?fmt(lens[0].chars)+' 字':'—',lens[0]?lens[0].title:''],
+   ['話題のジャンル',genres.length+' 種類',genres[0]?'一番多いのは '+genres[0].name:'']
+  ]:[
    ['会話の数',fmt(convs.length)+' 件',from?`${dstr(from)} 〜 ${dstr(to)}`:''],
    ['あなたが送った数',fmt(uMsgs)+' 通',`AI の返事は ${fmt(aMsgs)} 通`],
    ['あなたが書いた文字',fmt(uChars)+' 字',`原稿用紙 ${fmt(uChars/400)} 枚分`],
@@ -336,11 +365,12 @@ function render(R){
  const D=R.danger,F=R.figures;
  const rank=(RANKS.find(r=>D.score<r[0])||RANKS[4])[1];
  const top=R.genres[0];
- const maxL=Math.max(1,...R.longest.map(l=>l.msgs||0));
+ const maxL=Math.max(1,...R.longest.map(l=>l.val||l.msgs||0));
+ const mem=R.source==='memory';
  const maxH=R.hours?Math.max(1,...R.hours):1;
- const banner=R.source==='sample'?'<div class="sample">これはサンプルです。自分のファイルを入れるとあなたの鑑定書になります。</div>':R.source==='prompt'?'<div class="sample">AI の記憶から作った推定の鑑定書です。</div>':'';
+ const banner=R.source==='sample'?'<div class="sample">これはサンプルです。自分のファイルを入れるとあなたの鑑定書になります。</div>':R.source==='prompt'?'<div class="sample">AI の記憶から作った推定の鑑定書です。</div>':mem?'<div class="sample">Claude のメモリ書き出しから鑑定しました。会話そのものではなく Claude が覚えているまとめから推定しているので、時間帯や一番長い会話はわかりません。会話の書き出し(conversations.json)を入れると全部わかります。</div>':'';
  $('#out').innerHTML=`${banner}
- <div class="head"><h2>あなたの鑑定書</h2><p>${R.convCount?esc(fmt(R.convCount))+' 件の会話から':''}${R.from?` ・ ${esc(dstr(R.from))} 〜 ${esc(dstr(R.to))}`:''}</p></div>
+ <div class="head"><h2>あなたの鑑定書</h2><p>${R.convCount?esc(fmt(R.convCount))+(mem?' 個の話題から':' 件の会話から'):''}${R.from?` ・ ${esc(dstr(R.from))} 〜 ${esc(dstr(R.to))}`:''}</p></div>
  <div class="grid">
   <section class="card wide pop"><h3>なんの話をしてる？</h3>
    <div class="donut"><div class="fig"><svg id="dn" aria-label="ジャンルの割合"></svg><div class="ctr"><span>${esc(top?top.name:'')}</span><b>${top?Math.round(top.pct):0}%</b></div></div>
@@ -358,10 +388,10 @@ function render(R){
    <div class="runner">${F.slice(1).map(f=>`<span class="chip">${esc(f.name)}${f.pct?` ${esc(f.pct)}%`:''}</span>`).join('')}</div>`:''}
    ${F[0]&&F[0].pct?`<p class="note">一致度 ${esc(F[0].pct)}%。ジャンルの割合と夜型度で選んでいます。</p>`:''}
   </section>
-  <section class="card pop"><h3>一番長くしゃべった会話</h3>
-   <div class="rows">${R.longest.map(l=>`<div class="row"><span class="t">${esc(l.title)}</span><span class="n">${l.msgs?esc(fmt(l.msgs))+' 通':''}${l.date?' ・ '+esc(dstr(l.date)):''}${l.note?esc(l.note):''}</span>${l.msgs?`<div class="bar"><i style="width:${(l.msgs/maxL*100).toFixed(1)}%"></i></div>`:''}</div>`).join('')}</div>
+  <section class="card pop${!R.hours&&!R.nightLabel?' wide':''}"><h3>${mem?'一番くわしく覚えられている話題':'一番長くしゃべった会話'}</h3>
+   <div class="rows">${R.longest.map(l=>`<div class="row"><span class="t">${esc(l.title)}</span><span class="n">${l.msgs?esc(fmt(l.msgs))+' 通':''}${l.date?' ・ '+esc(dstr(l.date)):''}${l.note?esc(l.note):''}</span>${(l.val||l.msgs)?`<div class="bar"><i style="width:${((l.val||l.msgs)/maxL*100).toFixed(1)}%"></i></div>`:''}</div>`).join('')}</div>
   </section>
-  <section class="card pop"><h3>しゃべる時間帯</h3><p class="big">${esc(R.nightLabel||'—')}</p>
+  <section class="card pop${!R.hours&&!R.nightLabel?' hide':''}"><h3>しゃべる時間帯</h3><p class="big">${esc(R.nightLabel||'—')}</p>
    ${R.hours?`<div class="hrs" aria-label="時間ごとの送信数">${R.hours.map((h,i)=>`<i class="${i<5?'n':''}" style="height:${Math.max(2,h/maxH*100)}%" title="${i}時 ${h}通"></i>`).join('')}</div><div class="hl"><span>0時</span><span>6時</span><span>12時</span><span>18時</span><span>23時</span></div><p class="note">ピークは ${R.peak} 時台。桃色は深夜0〜5時。</p>`:''}
   </section>
   ${R.stats&&R.stats.length?`<section class="card wide pop"><h3>数字で見るあなた</h3><div class="nums">${R.stats.map(s=>`<div class="num"><span>${esc(s[0])}</span><b>${esc(s[1])}</b><span>${esc(s[2])}</span></div>`).join('')}</div></section>`:''}

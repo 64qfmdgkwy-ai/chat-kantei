@@ -300,7 +300,8 @@ function analyze(convs,source){
    if(m.t){const h=m.t.getHours();hours[h]++;if(h<5)night++;const k=dkey(m.t);days[k]=(days[k]||0)+1;if(!from||m.t<from)from=m.t;if(!to||m.t>to)to=m.t}
    if(seg&&wordBudget>0){
     wordBudget-=m.text.length;
-    for(const w of seg.segment(m.text.slice(0,2000))){
+    const clean=m.text.slice(0,2000).replace(/https?:\/\/\S+/g,' ').replace(/\S+@\S+/g,' ').replace(/(~|\.{0,2})?\/[\w.\-\/]+/g,' ').replace(/[A-Za-z]:\\\S+/g,' ');
+    for(const w of seg.segment(clean)){
      if(!w.isWordLike)continue;const s=w.segment.toLowerCase();
      if(s.length<2||STOP.has(s)||/^[\d.]+$/.test(s)||/^[ぁ-ん]+$/.test(s))continue;
      if(/^[a-z]+$/.test(s)&&s.length<3)continue;

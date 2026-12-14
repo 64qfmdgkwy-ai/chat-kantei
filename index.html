@@ -71,6 +71,8 @@ button:focus-visible,textarea:focus-visible,summary:focus-visible{outline:3px so
 .rows{display:grid;gap:10px}
 .row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 12px}
 .row .t{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:700}
+.row a.t{color:inherit;text-decoration:underline;text-decoration-color:var(--line);text-underline-offset:4px}
+.row a.t:hover{text-decoration-color:currentColor}
 .row .n{white-space:nowrap;font-variant-numeric:tabular-nums;color:var(--mut)}
 .bar{grid-column:1/-1;height:12px;border-radius:6px;background:var(--line);overflow:hidden}
 .bar i{display:block;height:100%;background:var(--blue);border-radius:6px}
@@ -229,13 +231,15 @@ function normalize(raw){
     ms.push({role:r==='user'?'u':'a',text,t:toTime(m.create_time)||toTime(c.create_time)});
    }
    ms.sort((a,b)=>(a.t||0)-(b.t||0));
-   out.push({title:c.title||'(無題)',t:toTime(c.create_time),msgs:ms});
+   const gid=String(c.conversation_id||c.id||'');
+   out.push({title:c.title||'(無題)',t:toTime(c.create_time),msgs:ms,url:/^[\w-]{8,}$/.test(gid)?'https://chatgpt.com/c/'+gid:''});
   }else if(Array.isArray(c.chat_messages)){ // Claude
    const ms=c.chat_messages.map(m=>{
     const text=(m.text||(Array.isArray(m.content)?m.content.map(partText).join('\n'):'')).trim();
     return {role:m.sender==='human'?'u':'a',text,t:toTime(m.created_at)};
    }).filter(m=>m.text);
-   out.push({title:c.name||'(無題)',t:toTime(c.created_at),msgs:ms});
+   const cid=String(c.uuid||'');
+   out.push({title:c.name||'(無題)',t:toTime(c.created_at),msgs:ms,url:/^[\w-]{8,}$/.test(cid)?'https://claude.ai/chat/'+cid:''});
   }
  }
  return out.filter(c=>c.msgs.length);
@@ -312,7 +316,7 @@ function analyze(convs,source){
   const low=ut.toLowerCase();let best=OTHER[0],bs=0;
   for(const [name,,ks] of GENRES){let s=0;for(const k of ks)s+=cnt(low,k);if(s>bs){bs=s;best=name}}
   g[best]=(g[best]||0)+(source==='memory'?Math.max(1,allc/200):Math.max(1,uc));
-  lens.push({title:c.title,msgs:c.msgs.length,chars:allc,date:c.t||(c.msgs[0]&&c.msgs[0].t)});
+  lens.push({title:c.title,url:c.url||'',msgs:c.msgs.length,chars:allc,date:c.t||(c.msgs[0]&&c.msgs[0].t)});
  }
  const genres=Object.entries(g).map(([name,v])=>({name,v})).sort((a,b)=>b.v-a.v);
  const tot=genres.reduce((s,x)=>s+x.v,0)||1;genres.forEach(x=>x.pct=x.v/tot*100);
@@ -390,7 +394,7 @@ function render(R){
    ${F[0]&&F[0].pct?`<p class="note">一致度 ${esc(F[0].pct)}%。ジャンルの割合と夜型度で選んでいます。</p>`:''}
   </section>
   <section class="card pop${!R.hours&&!R.nightLabel?' wide':''}"><h3>${mem?'一番くわしく覚えられている話題':'一番長くしゃべった会話'}</h3>
-   <div class="rows">${R.longest.map(l=>`<div class="row"><span class="t">${esc(l.title)}</span><span class="n">${l.msgs?esc(fmt(l.msgs))+' 通':''}${l.date?' ・ '+esc(dstr(l.date)):''}${l.note?esc(l.note):''}</span>${(l.val||l.msgs)?`<div class="bar"><i style="width:${((l.val||l.msgs)/maxL*100).toFixed(1)}%"></i></div>`:''}</div>`).join('')}</div>
+   <div class="rows">${R.longest.map(l=>`<div class="row">${l.url?`<a class="t" href="${esc(l.url)}" target="_blank" rel="noopener" title="この会話を開く">${esc(l.title)} ↗</a>`:`<span class="t">${esc(l.title)}</span>`}<span class="n">${l.msgs?esc(fmt(l.msgs))+' 通':''}${l.date?' ・ '+esc(dstr(l.date)):''}${l.note?esc(l.note):''}</span>${(l.val||l.msgs)?`<div class="bar"><i style="width:${((l.val||l.msgs)/maxL*100).toFixed(1)}%"></i></div>`:''}</div>`).join('')}</div>
   </section>
   <section class="card pop${!R.hours&&!R.nightLabel?' hide':''}"><h3>しゃべる時間帯</h3><p class="big">${esc(R.nightLabel||'—')}</p>
    ${R.hours?`<div class="hrs" aria-label="時間ごとの送信数">${R.hours.map((h,i)=>`<i class="${i<5?'n':''}" style="height:${Math.max(2,h/maxH*100)}%" title="${i}時 ${h}通"></i>`).join('')}</div><div class="hl"><span>0時</span><span>6時</span><span>12時</span><span>18時</span><span>23時</span></div><p class="note">ピークは ${R.peak} 時台。桃色は深夜0〜5時。</p>`:''}

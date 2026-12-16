@@ -2,6 +2,7 @@
 <html lang="ja">
 <head>
 <meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; connect-src 'none'; form-action 'none'; base-uri 'none'">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>AIチャット鑑定所</title>
 <meta name="description" content="ChatGPT・Claudeとの会話を全部鑑定。話題の割合、危険人物度、偉人で言うと誰か、一番長い会話がわかる。ファイルはブラウザの外に出ません。">
@@ -10,20 +11,19 @@
 <meta property="og:type" content="website">
 <meta property="og:url" content="https://64qfmdgkwy-ai.github.io/chat-kantei/">
 <meta name="twitter:card" content="summary">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Dela+Gothic+One&family=Zen+Kaku+Gothic+New:wght@400;700;900&display=swap">
+<link rel="icon" href="data:,">
 <style>
 /* VOICE 遊び。友だちに見せたくなる診断ポスター
    IDEA 占い屋の「鑑定書」。チャット履歴を持ちこむと、結果の紙が刷り上がる
    PICTURE 大きなジャンルのドーナツ。中心に一番多いジャンル
    COLOUR 地は白/夜は濃紺紫、主役は電気ブルー、黄と桃を差し色
-   TYPE Dela Gothic One(見出し) + Zen Kaku Gothic New(本文)
+   TYPE 端末にあるゴシック体だけ(外から読み込まない)。見出しは900の極太、本文は通常
    LAYOUT 青い帯に題とファイル投入 → 鑑定書のカード群(2列、スマホで1列) → プロンプト版 */
-:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0e0f22);--ink:light-dark(#15152b,#f1f0ff);--mut:light-dark(#5b5b78,#a9a8c8);--card:light-dark(#f4f4ff,#181a36);--line:light-dark(#dcdcf0,#2c2e55);--blue:#2a3bff;--yel:#ffd23f;--pink:#ff4d8d}
+:root{color-scheme:light dark;--font:"Hiragino Sans","Hiragino Kaku Gothic ProN","Yu Gothic","Noto Sans JP",system-ui,sans-serif;--bg:light-dark(#ffffff,#0e0f22);--ink:light-dark(#15152b,#f1f0ff);--mut:light-dark(#5b5b78,#a9a8c8);--card:light-dark(#f4f4ff,#181a36);--line:light-dark(#dcdcf0,#2c2e55);--blue:#2a3bff;--yel:#ffd23f;--pink:#ff4d8d}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
-body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 "Zen Kaku Gothic New",system-ui,sans-serif;overflow-x:clip}
-h1,h2,.big{font-family:"Dela Gothic One","Zen Kaku Gothic New",sans-serif;font-weight:400;letter-spacing:-.01em;line-height:1.1}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 var(--font);overflow-x:clip}
+h1,h2,.big{font-family:var(--font);font-weight:900;letter-spacing:-.01em;line-height:1.1}
 .band{padding:clamp(24px,4vw,56px) max(5vw,16px)}
 .wrap{max-width:1240px;margin:0 auto}
 .top{background:var(--blue);color:#fff}
@@ -32,7 +32,7 @@ h1,h2,.big{font-family:"Dela Gothic One","Zen Kaku Gothic New",sans-serif;font-w
 .drop{border:2px dashed #ffffffa0;border-radius:18px;padding:18px;display:flex;flex-wrap:wrap;gap:12px;align-items:center;background:#ffffff14}
 .drop.on{background:#ffffff33;border-color:var(--yel)}
 .drop span{flex:1 1 220px;color:#fff}
-button,.btn{font:700 16px/1 "Zen Kaku Gothic New",sans-serif;min-height:44px;padding:0 18px;border-radius:999px;border:0;cursor:pointer;background:var(--yel);color:#15152b}
+button,.btn{font:700 16px/1 var(--font);min-height:44px;padding:0 18px;border-radius:999px;border:0;cursor:pointer;background:var(--yel);color:#15152b}
 button.ghost{background:transparent;color:inherit;border:2px solid currentColor}
 button:focus-visible,textarea:focus-visible,summary:focus-visible{outline:3px solid var(--pink);outline-offset:2px}
 #status{margin-top:12px;min-height:1.6em;color:var(--yel);font-weight:700}
@@ -40,6 +40,12 @@ button:focus-visible,textarea:focus-visible,summary:focus-visible{outline:3px so
 .head{display:flex;flex-wrap:wrap;gap:8px 20px;align-items:baseline;justify-content:space-between;margin-bottom:18px}
 .head h2{font-size:clamp(28px,4vw,40px);margin:0}
 .head p{margin:0;color:var(--mut)}
+.head .net{color:var(--ink);font-weight:700;font-size:14px;background:var(--card);border:1px solid var(--line);border-radius:999px;padding:4px 14px}
+.top .wifi{margin:12px 0 0;color:#fff}.wifi b{color:var(--yel)}
+.safe h2{font-size:clamp(24px,3.2vw,32px);margin:0 0 12px}
+.safe ul{margin:0;padding-left:1.3em;display:grid;gap:8px}
+.safe a{color:inherit;text-underline-offset:4px;overflow-wrap:anywhere}
+#safe{padding-top:0}
 .grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px}
 .card{background:var(--card);border-radius:22px;padding:clamp(18px,2.4vw,28px);border:1px solid var(--line)}
 .card h3{margin:0 0 4px;font-size:15px;color:var(--mut);font-weight:700}
@@ -49,7 +55,7 @@ button:focus-visible,textarea:focus-visible,summary:focus-visible{outline:3px so
 .fig{position:relative;aspect-ratio:1;max-width:440px;width:100%;margin:auto}
 .fig svg{position:absolute;inset:0;width:100%;height:100%}
 .ctr{position:absolute;inset:0;display:grid;place-content:center;text-align:center;pointer-events:none}
-.ctr b{font-family:"Dela Gothic One",sans-serif;font-weight:400;font-size:clamp(34px,6vw,60px);line-height:1}
+.ctr b{font-family:var(--font);font-weight:900;font-size:clamp(34px,6vw,60px);line-height:1}
 .ctr span{font-weight:700;font-size:clamp(14px,2vw,18px)}
 .legend{list-style:none;margin:0;padding:0;display:grid;gap:6px}
 .legend li{display:grid;grid-template-columns:14px minmax(0,1fr) auto;gap:10px;align-items:center;padding:6px 0;border-bottom:1px solid var(--line)}
@@ -58,14 +64,14 @@ button:focus-visible,textarea:focus-visible,summary:focus-visible{outline:3px so
 .gauge{position:relative;max-width:360px;margin:0 auto}
 .gauge svg{width:100%;height:auto;display:block}
 .gnum{text-align:center;margin-top:-8px}
-.gnum b{font-family:"Dela Gothic One",sans-serif;font-weight:400;font-size:clamp(44px,7vw,64px);line-height:1}
+.gnum b{font-family:var(--font);font-weight:900;font-size:clamp(44px,7vw,64px);line-height:1}
 .rank{display:inline-block;background:var(--pink);color:#fff;font-weight:900;padding:4px 14px;border-radius:999px;margin-top:6px}
 .ev{list-style:none;padding:0;margin:14px 0 0;display:grid;gap:4px}
 .ev li{display:flex;justify-content:space-between;gap:10px;border-bottom:1px dotted var(--line);padding:4px 0}
 .ev b{white-space:nowrap}
 .note{font-size:13px;color:var(--mut);margin:10px 0 0}
 .who{display:grid;grid-template-columns:auto minmax(0,1fr);gap:18px;align-items:center}
-.medal{width:clamp(84px,12vw,120px);aspect-ratio:1;border-radius:50%;background:var(--blue);color:#fff;display:grid;place-items:center;font-family:"Dela Gothic One",sans-serif;font-size:clamp(34px,5vw,50px);box-shadow:inset 0 0 0 6px var(--yel)}
+.medal{width:clamp(84px,12vw,120px);aspect-ratio:1;border-radius:50%;background:var(--blue);color:#fff;display:grid;place-items:center;font-family:var(--font);font-weight:900;font-size:clamp(34px,5vw,50px);box-shadow:inset 0 0 0 6px var(--yel)}
 .runner{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
 .chip{background:var(--bg);border:1px solid var(--line);border-radius:999px;padding:4px 12px;font-size:14px}
 .rows{display:grid;gap:10px}
@@ -82,7 +88,7 @@ button:focus-visible,textarea:focus-visible,summary:focus-visible{outline:3px so
 .hrs i.n{background:var(--pink)}
 .hl{display:flex;justify-content:space-between;font-size:13px;color:var(--mut);margin-top:4px}
 .nums{display:grid;grid-template-columns:repeat(auto-fit,minmax(8.5em,1fr));gap:14px}
-.num b{display:block;font-family:"Dela Gothic One",sans-serif;font-weight:400;font-size:clamp(24px,3vw,32px);line-height:1.15;white-space:nowrap}
+.num b{display:block;font-family:var(--font);font-weight:900;font-size:clamp(24px,3vw,32px);line-height:1.15;white-space:nowrap}
 .num span{font-size:14px;color:var(--mut)}
 .words{display:flex;flex-wrap:wrap;gap:8px}
 .words span{background:var(--bg);border:2px solid var(--blue);border-radius:999px;padding:4px 14px;font-weight:700}
@@ -114,14 +120,29 @@ ol{padding-left:1.4em}
    <span>ここに <b>zip</b> か <b>conversations.json</b> をドロップ</span>
    <button id="pick">ファイルを選ぶ</button>
    <button class="ghost" id="demo">サンプルを見る</button>
+   <button class="ghost" id="noFile">ファイルなしで遊ぶ</button>
    <input type="file" id="file" accept=".zip,.json,.md,application/json,application/zip" multiple hidden>
   </div>
+  <p class="wifi"><b>心配なら Wi-Fi を切ってどうぞ。</b>このページを開いたあと Wi-Fi を切って(機内モードにして)からファイルを入れてください。それでもちゃんと鑑定できます。＝外に送っていない証拠です。</p>
   <div id="status" role="status"></div>
   <div class="tell"><span>友だちに教える</span><button class="ghost sm" id="tshare">リンクを送る</button><a class="btn sm" id="tx" target="_blank" rel="noopener">X</a><a class="btn sm" id="tline" target="_blank" rel="noopener">LINE</a><span id="tmsg"></span></div>
  </div>
 </header>
 
 <main class="band"><div class="wrap" id="out"></div></main>
+
+<section class="band" id="safe">
+ <div class="wrap"><div class="card safe">
+  <h2>なぜ安全？</h2>
+  <ul>
+   <li>ファイルは、あなたのブラウザの中だけで読みます。</li>
+   <li>ページに「送信禁止」の設定(CSP)が入っています。コードが外へ通信しようとしても、ブラウザが止めます。</li>
+   <li>Wi-Fi を切っても動きます。自分で試せます。</li>
+   <li>コードは全部 GitHub で見られます：<a href="https://github.com/64qfmdgkwy-ai/chat-kantei" target="_blank" rel="noopener">github.com/64qfmdgkwy-ai/chat-kantei</a></li>
+   <li>シェアされるのはジャンル・危険人物度・偉人だけ(「結果をコピー」は時間帯も)。会話のタイトルや中身は入りません。</li>
+  </ul>
+ </div></div>
+</section>
 
 <section class="band alt" id="prompt">
  <div class="wrap">
@@ -191,6 +212,17 @@ const FIG=[
  ['ソクラテス','ソ','雑談・その他','とにかく問い続けた哲学者。何でも聞いてみるタイプ。']
 ];
 
+/* ---------- 外への通信を数える ---------- */
+let netFrom=null,blocked=[];
+const isNet=u=>/^(https?|wss?):/i.test(u);
+function showNet(){
+ const el=$('#net');if(!el||netFrom===null)return;
+ const sent=performance.getEntriesByType('resource').filter(e=>e.startTime>=netFrom&&isNet(e.name)&&!blocked.includes(e.name)).length;
+ el.textContent=`ファイルを入れてからの外への通信: ${sent+blocked.length}回`+(blocked.length?`（うち ${blocked.length}回はブラウザが止めました）`:'');
+}
+document.addEventListener('securitypolicyviolation',e=>{if(netFrom!==null&&isNet(e.blockedURI)){blocked.push(e.blockedURI);showNet()}});
+if(typeof PerformanceObserver!=='undefined')try{new PerformanceObserver(showNet).observe({type:'resource'})}catch(e){}
+
 /* ---------- 読み込み ---------- */
 async function unzip(buf){
  const dv=new DataView(buf);let e=buf.byteLength-22;
@@ -245,6 +277,7 @@ function normalize(raw){
  return out.filter(c=>c.msgs.length);
 }
 async function load(files){
+ netFrom=performance.now();blocked=[];
  status('読み込み中…');
  try{
   let convs=[];const mds=[];
@@ -375,7 +408,7 @@ function render(R){
  const maxH=R.hours?Math.max(1,...R.hours):1;
  const banner=R.source==='sample'?'<div class="sample">これはサンプルです。自分のファイルを入れるとあなたの鑑定書になります。</div>':R.source==='prompt'?'<div class="sample">AI の記憶から作った推定の鑑定書です。</div>':mem?'<div class="sample">Claude のメモリ書き出しから鑑定しました。会話そのものではなく Claude が覚えているまとめから推定しているので、時間帯や一番長い会話はわかりません。会話の書き出し(conversations.json)を入れると全部わかります。</div>':'';
  $('#out').innerHTML=`${banner}
- <div class="head"><h2>あなたの鑑定書</h2><p>${R.convCount?esc(fmt(R.convCount))+(mem?' 個の話題から':' 件の会話から'):''}${R.from?` ・ ${esc(dstr(R.from))} 〜 ${esc(dstr(R.to))}`:''}</p></div>
+ <div class="head"><h2>あなたの鑑定書</h2><p>${R.convCount?esc(fmt(R.convCount))+(mem?' 個の話題から':' 件の会話から'):''}${R.from?` ・ ${esc(dstr(R.from))} 〜 ${esc(dstr(R.to))}`:''}</p>${R.source==='file'||mem?'<p class="net" id="net"></p>':''}</div>
  <div class="grid">
   <section class="card wide pop"><h3>なんの話をしてる？</h3>
    <div class="donut"><div class="fig"><svg id="dn" aria-label="ジャンルの割合"></svg><div class="ctr"><span>${esc(top?top.name:'')}</span><b>${top?Math.round(top.pct):0}%</b></div></div>
@@ -403,7 +436,7 @@ function render(R){
   ${R.words&&R.words.length?`<section class="card wide pop"><h3>よく使う言葉</h3><div class="words">${R.words.map(w=>`<span>${esc(w)}</span>`).join('')}</div>${R.comment?`<p>${esc(R.comment)}</p>`:''}</section>`:''}
  </div>
  <div class="share"><button id="copy">結果をコピー</button><a class="btn x" id="rx" target="_blank" rel="noopener">Xで結果をシェア</a><a class="btn line" id="rline" target="_blank" rel="noopener">LINEで送る</a><span id="cmsg" class="note"></span></div><p class="note">シェアされるのはジャンル・危険人物度・偉人だけです。会話のタイトルや中身は入りません。</p>`;
- drawDonut(R.genres);drawGauge(D.score);
+ drawDonut(R.genres);drawGauge(D.score);showNet();
  const shareText=`【AIチャット鑑定所】\n${R.genres.slice(0,3).map(x=>`${x.name} ${Math.round(x.pct)}%`).join(' / ')}\n危険人物度：${D.score}%（${rank}）\n偉人で言うと：${F[0]?F[0].name:'—'}`;
  $('#rx').href=xUrl(shareText+'\n#AIチャット鑑定所');$('#rline').href=lineUrl(shareText);
  $('#copy').onclick=async()=>{
@@ -509,6 +542,7 @@ function sample(){
 const drop=$('#drop'),file=$('#file');
 $('#pick').onclick=()=>file.click();
 file.onchange=()=>{if(file.files.length)load([...file.files])};
+$('#noFile').onclick=()=>$('#prompt').scrollIntoView({behavior:'smooth'});
 $('#demo').onclick=()=>{render(analyze(sample(),'sample'));status('');$('#out').scrollIntoView({behavior:'smooth'})};
 ['dragenter','dragover'].forEach(t=>document.addEventListener(t,e=>{e.preventDefault();drop.classList.add('on')}));
 ['dragleave','drop'].forEach(t=>document.addEventListener(t,e=>{e.preventDefault();if(t==='drop'||!e.relatedTarget)drop.classList.remove('on')}));
